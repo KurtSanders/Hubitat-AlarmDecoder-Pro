@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "minimumHEVersion": "2.3.0",
   "dateReleased": "2026-12-30",
-  "documentationLink": "https://github.com/KurtSanders/Hubitat-AlarmDecoder-Pro/blob/master/README.md",
+  "documentationLink": "https://github.com/KurtSanders/Hubitat-AlarmDecoder-Pro/blob/main/README.md",
   "licenseFile": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/LICENSE",
   "releaseNotes": "v1.0.0: Initial release of AlarmDecoder Pro (namespace: kurtsanders). Modernized, low-overhead Hubitat integration for Honeywell Vista (ADEMCO) and DSC panels with AlarmDecoder webapp (/api/v1/zones) sync, RFX serial extraction and auto-learning, 24h-throttled low-battery alerts, opt-in panel action button switches, color-coded displayStatus HTML badge, 2-step setup wizard with auto-discovery, automatic Default Current State and optional Room assignment, and dynamic Dashboard CSS support.",
   "apps": [
@@ -12,7 +12,7 @@
       "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
       "name": "AlarmDecoder Pro",
       "namespace": "kurtsanders",
-      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/master/apps/AlarmDecoderProService.groovy",
+      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/apps/AlarmDecoderProService.groovy",
       "required": true,
       "primary": true,
       "version": "1.0.0"
@@ -23,7 +23,7 @@
       "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
       "name": "AlarmDecoder network appliance",
       "namespace": "kurtsanders",
-      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/master/devices/AlarmDecoderProNetworkAppliance.groovy",
+      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/devices/AlarmDecoderProNetworkAppliance.groovy",
       "required": true,
       "version": "1.0.0"
     },
@@ -31,7 +31,7 @@
       "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
       "name": "AlarmDecoder action button indicator",
       "namespace": "kurtsanders",
-      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/master/devices/AlarmDecoderProActionButtonIndicator.groovy",
+      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/devices/AlarmDecoderProActionButtonIndicator.groovy",
       "required": true,
       "version": "1.0.0"
     },
@@ -39,7 +39,7 @@
       "id": "d4e5f6a7-b8c9-4d0e-1f2a-3b4c5d6e7f8a",
       "name": "AlarmDecoder virtual contact sensor",
       "namespace": "kurtsanders",
-      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/master/devices/AlarmDecoderProVirtualContactSensor.groovy",
+      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/devices/AlarmDecoderProVirtualContactSensor.groovy",
       "required": true,
       "version": "1.0.0"
     },
@@ -47,7 +47,7 @@
       "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
       "name": "AlarmDecoder virtual motion detector",
       "namespace": "kurtsanders",
-      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/master/devices/AlarmDecoderProVirtualMotionDetector.groovy",
+      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/devices/AlarmDecoderProVirtualMotionDetector.groovy",
       "required": true,
       "version": "1.0.0"
     },
@@ -55,7 +55,7 @@
       "id": "f6a7b8c9-d0e1-4f2a-3b4c-5d6e7f8a9b0c",
       "name": "AlarmDecoder virtual shock sensor",
       "namespace": "kurtsanders",
-      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/master/devices/AlarmDecoderProVirtualShockSensor.groovy",
+      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/devices/AlarmDecoderProVirtualShockSensor.groovy",
       "required": true,
       "version": "1.0.0"
     },
@@ -63,7 +63,7 @@
       "id": "07b8c9d0-e1f2-4a3b-4c5d-6e7f8a9b0c1d",
       "name": "AlarmDecoder virtual smoke alarm",
       "namespace": "kurtsanders",
-      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/master/devices/AlarmDecoderProVirtualSmokeAlarm.groovy",
+      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/devices/AlarmDecoderProVirtualSmokeAlarm.groovy",
       "required": true,
       "version": "1.0.0"
     },
@@ -71,7 +71,7 @@
       "id": "18c9d0e1-f2a3-4b4c-5d6e-7f8a9b0c1d2e",
       "name": "AlarmDecoder virtual carbon monoxide detector",
       "namespace": "kurtsanders",
-      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/master/devices/AlarmDecoderProVirtualCarbonMonoxideDetector.groovy",
+      "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/devices/AlarmDecoderProVirtualCarbonMonoxideDetector.groovy",
       "required": true,
       "version": "1.0.0"
     }
