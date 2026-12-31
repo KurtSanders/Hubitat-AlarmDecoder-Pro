@@ -18,7 +18,7 @@ flowchart LR
 
     App --> Zones["Zone Child Devices<br/>(Contact / Motion / Shock /<br/>Smoke / CO)"]
     App --> Buttons["Optional Action Switches<br/>(Away / Stay / Night / Disarm)"]
-    App --> Notify["Pushover Notifications<br/>(Enrolled Low-Bat & LO BAT)"]
+    App --> Notify["Pushover / Twilio Notifications<br/>(Alarm, Fire, Low-Bat & LO BAT)"]
     App <--> HSM["Hubitat Safety Monitor<br/>(Optional Sync)"]
     UI --> Dash["Dashboard Tile<br/>(displayStatus Badge)"]
 
@@ -44,6 +44,10 @@ flowchart LR
 - **Accurate `NIGHT-STAY` detection:** Distinguishes `armed_night` from `armed_stay` using the panel display/flag (`NIGHT`) rather than `perimeter_only`.
 - **Opt-in Panel Action Button Switches:** Select only the switch children you actually need for Dashboards, HomeKit, or Rules (`Security Away`, `Security Stay`, `Security Night`, `Security Instant Arm`, `Security Disarm`, `Security Exit`, `Security Chime`, `Security Alarm Bell`, `Security Fire Alarm`, `Security Panic Alarm`, `Security AUX Alarm`). `Security Disarm` matches legacy polarity (`on` when armed).
 - **Flexible HSM sync & duplicate-command guard:** Single **HSM Sync Mode** dropdown (`Disabled`, `Two-way (HSM ↔ AlarmDecoder)`, `HSM → AlarmDecoder only`, `AlarmDecoder → HSM only`) plus state-aware arm/disarm checks and a 5-second same-command dedupe so rules firing both HSM and `AlarmDecoder UI` never send redundant commands to the panel.
+- **Built-in Intrusion & Fire Alarm notifications:** Optional dedicated `alarmNotificationDevice` (supports Pushover, Twilio SMS, or falls back to `notificationDevice`), `notifyOnAlarm` toggle, and a one-tap **Send Test Alarm Notification** button under **Notifications** on `page_main`.
+- **UPnP race dedupe & 2-second zone-name grace delay:** 15-second `atomicState` deduplication prevents duplicate SMS/Pushover alerts (both `ALARMING` and `cleared`) and duplicate status transitions from concurrent UPnP XML frames. Active alarms arriving before faulted zones populate wait 2 seconds so the alert includes the tripped zone name(s).
+- **Opt-in armed RFX tracking (`trackRfxWhileArmed`):** Tracks enrolled/confirmed RFX serial numbers while the panel is armed (e.g., bypassed interior motion followers) and automatically resets non-faulted RFX-tripped devices on disarm. When disarmed, zones remain 100% panel-authoritative.
+- **Live `page_main` banner & `bypassFaultedZones()`:** App status banner displays `HSM` sync mode alongside `Panel` and `Zones`, plus open/faulted zone names whenever `faultedZoneCount > 0`. `AlarmDecoder UI` adds a `bypassFaultedZones()` command (with 350 ms spacing) for Force Arm Dashboard buttons or Rule Machine.
 - **Security & reliability:** Redacts `apikey`, `user_code`, and `keys` to `****` in trace logs, uses `asynchttpGet` for `refresh()`, normalizes empty `panel_bypassed` maps, and auto-disables info/debug/trace logging after 30 minutes.
 - **Collision-free hybrid DNIs:** Root `AlarmDecoder UI` keeps raw hex IP (`${state.ip}`) to avoid Hubitat `sys:1` warnings; child devices use `AD-${app.id}-${state.ip}:<suffix>` (`isComponent: false` device-owned tree view).
 
@@ -90,13 +94,24 @@ To make an entire Hubitat Dashboard tile match the `displayStatus` badge color d
 
 ## AlarmDecoder WebApp Setup (`Settings → Zones`)
 
-1. Open your AlarmDecoder webapp and go to **Settings → Zones**.
-2. Set **`Zone Name`** using a **`TYPE - Location`** format (for example, `DOOR - Kitchen Garage`, `MOTION - Upstairs Hall`, `GLASS - Living Rm`, `FIRE - Upstairs`). **AlarmDecoder Pro** auto-detects the Hubitat driver type from the keyword prefix and uses the name to build the child device label (stripping `"- "` when formatting).
-3. Put optional metadata in **`Description`** (never shown in Hubitat device labels). For RFX serial numbers, use any supported format:
-   - `A###-####` (e.g., `A097-3673` → `0973673`)
-   - `###-####` (e.g., `007-2436` → `0072436`)
-   - `#######` (any 7-digit number, e.g., `0582769`)
-4. Click **Save** in the webapp, then run **Sync Zones from AlarmDecoder Server** in **AlarmDecoder Pro**.
+**AlarmDecoder Pro** treats the AlarmDecoder webapp database (`/api/v1/zones`) as the single source of truth. Taking a few minutes to standardize entries in the webapp pays off immediately: every Hubitat child device gets the right driver, a clean predictable label, and automatic RFX serial matching.
+
+### Step-by-Step WebApp Configuration
+
+1. Open your AlarmDecoder webapp in a browser and go to **Settings → Zones**.
+2. For each active panel zone, enter the **Zone ID** (matching the Vista/DSC zone number, e.g., `9`, `19`, `30`).
+3. Format **`Zone Name`** consistently as **`TYPE - Location`** (uppercase type keyword, space-hyphen-space, short readable location):
+   - Examples: `DOOR - Kitchen Garage`, `MOTION - Upstairs Hall`, `GLASS - Living Rm`, `FIRE - Upstairs`, `CO - Basement`.
+   - **Why this matters:** **Sync Zones** auto-detects the Hubitat driver from the keyword prefix and strips `"- "` to build clean child labels (e.g., `Security Zone 09 - Door Kitchen Garage`).
+4. Enter optional metadata in **`Description`** (this field is **never** appended to Hubitat device labels):
+   - **RFX Serial Number** (required for noise-free enrolled low-battery alerts and opt-in `trackRfxWhileArmed`). Supported formats:
+     - `A###-####` (e.g., `A097-3673` → parsed as `0973673`)
+     - `###-####` (e.g., `007-2436` → parsed as `0072436`)
+     - `#######` (any bare 7-digit number, e.g., `0582769`)
+   - **Optional Loop Reference** (`L1`–`L4` or `Loop 1`–`Loop 4`): add a space after the serial number (e.g., `A097-3673 L2`) for your own documentation/troubleshooting.
+   - Example combined `Description`: `A097-3673 L1` or `0582769 L2 (rear door)`.
+5. Click **Save** on each zone entry in the webapp.
+6. In Hubitat, open **AlarmDecoder Pro** → **Sync Zones from AlarmDecoder Server** to preview and apply changes.
 
 ### Recommended `Zone Name` Format
 
@@ -111,42 +126,78 @@ To make an entire Hubitat Dashboard tile match the `displayStatus` badge color d
 > [!TIP]
 > Other contact keywords recognized automatically include `ENTRY`, `CONTACT`, `CABINET`, and `HATCH`. Zones without a matching keyword still sync cleanly — **Sync Zones** flags them with `⚠` so you can pick the driver type from the dropdown.
 
-| Field | Purpose | Example |
+| WebApp Field | Purpose | Example |
 |---|---|---|
 | **Zone Name** | `TYPE - Location` name for auto-typing and Hubitat labels | `DOOR - Kitchen Garage` |
 | **Description** | Optional RFX serial number (and optional loop note for reference) | `A097-3673` or `A097-3673 L2` |
 
 > [!NOTE]
-> Adding a serial number to a zone's **Description** without a `zoneLoop` keeps that zone in **both** `zoneDeviceMap` (open/closed fault tracking) and `serialDeviceMap` (exact low-battery SN matching). **Loop values** (e.g., `L1`–`L4` / `Loop 1`–`Loop 4`) can be noted in **Description** for reference, though **Sync Zones** does not auto-parse `zoneLoop` yet.
+> Adding a serial number to a zone's **Description** without a `zoneLoop` keeps that zone in **both** `zoneDeviceMap` (panel-authoritative open/closed tracking when disarmed) and `serialDeviceMap` (exact low-battery SN matching and optional `trackRfxWhileArmed` tracking). **Loop values** (e.g., `L1`–`L4`) can be noted in **Description** for reference; **Sync Zones** intentionally leaves `zoneLoop` unset to avoid false negatives when disarmed.
+
+### Optional: Finding Wireless RFX Serial Numbers & Loop Numbers on a Honeywell Vista Panel (`*56`)
+
+If you want to record exact RFX serial numbers and loop numbers for your wireless zones (for example, to populate the webapp **Description** field), you can read them directly from a Honeywell Vista 15P/20P alpha keypad without changing any panel programming:
+
+1. Confirm the panel is **disarmed** and shows **Ready**.
+2. Enter installer programming mode: **`[INSTALLER CODE] + 8 + 0 + 0`** (the keypad displays `20`).
+3. Enter zone programming: **`*56`**. When prompted `Set to Confirm? 0=No, 1=Yes`, press **`0`** then **`*`**.
+4. At **`Enter Zn Num.`**, type the 2-digit zone number (e.g., `09`) and press **`*`**.
+5. Press **`*`** repeatedly to step through the read-only summary screens (`ZT`, `P`, `RC`, `HW`, `RT`) **without changing any digits** until you reach **`Input S/N: L`**.
+6. Write down the **7-digit serial number** (shown as `A###-####`) and the **Loop number** (`1`–`4`, shown under `L`).
+7. Press **`*`** to step back out to **`Enter Zn Num.`**, then repeat steps 4–6 for your next wireless zone.
+8. When finished, type **`00`** + **`*`** at **`Enter Zn Num.`** to exit `*56`.
+9. **Exit programming mode with `*99`.**
+
+> [!WARNING]
+> Always exit Honeywell Vista programming mode with **`*99`**. **Do not** press **`*98`**, which disables installer-code re-entry from the keypad.
+
+> [!TIP]
+> **Prefer not to touch `*56`?** Leave **Description** blank at first and enable **Debug Logging** temporarily (or watch `AlarmDecoder UI → State Variables → learnedRfxMap`). **AlarmDecoder Pro** automatically correlates RFX trips with panel zone faults within a 4-second window and records candidate serial numbers for you.
 
 ## Installation
 
-1. Import **`bundles/AlarmDecoderPro.zip`** in Hubitat (**Bundles → Import ZIP**).
-2. Add the **AlarmDecoder Pro** user app, discover/select your AlarmDecoder appliance, and click **Done**.
-3. Open **AlarmDecoder UI**, enter your **API Key** and **Alarm Code**, save preferences, and click **Refresh**.
-4. Reopen **AlarmDecoder Pro**, run **Sync Zones from AlarmDecoder Server**, select any optional **Panel Action Button Switches** and notification device, and click **Done**.
+1. **Recommended (HPM):** Install **AlarmDecoder Pro** via **Hubitat Package Manager** (`KurtSanders/HubitatPackages`, category **Safety & Security**).
+   - **Manual alternative:** Import **`bundles/AlarmDecoderPro.zip`** in Hubitat (**Bundles → Import ZIP**).
+2. Add the **AlarmDecoder Pro** user app, discover/select your AlarmDecoder appliance, enter your **API Key** and **Alarm Code**, choose your **Panel Type** (`ADEMCO` or `DSC`), and click **Next**.
+3. Run **Sync Zones from AlarmDecoder Server**, review the preview, and tap **Apply Changes**.
+4. Configure optional **Panel Action Button Switches**, **Room Assignment**, **Notifications** (including **Send Test Alarm Notification**), **HSM Sync Mode**, and click **Done**.
 
-## Migrating Side-by-Side from Legacy AlarmDecoder
+## Migrating Side-by-Side from Legacy AlarmDecoder (with Soak Period)
+
+Because **AlarmDecoder Pro** uses parent-owned children and collision-free hybrid DNIs, you can run it **side-by-side** with the legacy AlarmDecoder app during a soak period before cutting over your rules.
 
 > [!IMPORTANT]
-> Hubitat's **Swap Device** tool excludes child devices. Use each legacy device's **In Use By** list to move rules and dashboards over to the new `AlarmDecoder Pro` children.
+> Hubitat's **Swap Device** tool excludes child devices. Use each legacy device's **In Use By** list to move rules, apps, and dashboards over to the new `AlarmDecoder Pro` children.
 
-1. Disable **HSM integration** on the legacy app (if enabled).
-2. Rename **only** the legacy root `AlarmDecoder UI` DNI (e.g., `0A000026` → `OLD-0A000026`). Legacy child DNIs do not need to be changed.
-3. Install `bundles/AlarmDecoderPro.zip` and complete steps 2–4 above (leaving HSM **off**).
-4. Swap references using each legacy device's **In Use By** list.
-5. Verify arm/disarm and zone faults, then enable HSM integration on **AlarmDecoder Pro** and remove the legacy app.
+### Phase 1 — Install Side-by-Side
 
-> [!WARNING]
-> If viewing zone serials and loops from a Honeywell Vista 20P keypad via `*56`, always exit programming mode with **`*99`** (avoid **`*98`**, which disables installer-code re-entry).
+1. Disable **HSM integration** on the **legacy** AlarmDecoder app (if enabled).
+2. Rename **only** the legacy root `AlarmDecoder UI` **Device Network ID (DNI)** (for example, `0A000026` → `OLD-0A000026`). Legacy child DNIs do not need to be changed.
+3. Install **AlarmDecoder Pro** using the [Installation](#installation) steps above, leaving **HSM Sync Mode** set to **`Disabled`** during your initial soak test.
 
-## Building the Bundle
+### Phase 2 — Recommended Soak Period (3–7 Days)
 
-```bash
-python3 build_bundle.py
-```
+Run both integrations in parallel for several days with normal household activity and verify:
 
-Outputs `bundles/AlarmDecoderPro.zip`.
+- **Zone parity:** Spot-check doors, windows, and motion sensors to confirm faults and restores match 1:1 between legacy and Pro child devices.
+- **`displayStatus` accuracy:** Verify `AlarmDecoder UI` transitions cleanly across `Ready`, `Not Ready`, `Arming`, `Armed`, and `NIGHT-STAY`.
+- **Notifications:** Click **Send Test Alarm Notification** on `page_main` to verify Pushover/Twilio delivery, and confirm enrolled low-battery alerts don't fire false positives.
+- **RFX armed tracking (if enabled):** If using `trackRfxWhileArmed`, confirm bypassed interior sensors update while armed and reset cleanly on disarm.
+- **Hub load & logs:** Check **Logs → App Stats / Device Stats** and confirm low CPU/DB usage and zero recurring errors.
+
+### Phase 3 — Migrate Rules, Dashboards & HSM
+
+1. Open each **legacy** device and check its **In Use By** section (start with low-risk notification rules or dashboards before arming/disarming rules).
+2. Swap each rule, button controller, HomeKit bridge entry, or Dashboard tile to the matching **AlarmDecoder Pro** child device (or optional `Security *` switch).
+3. Update your Hubitat Dashboard CSS to target the new Pro `AlarmDecoder UI` tile ID (see [Dynamic Hubitat Dashboard Tile CSS](#dynamic-hubitat-dashboard-tile-css)).
+4. Once all arm/disarm rules point to **AlarmDecoder Pro**, re-enable your preferred **HSM Sync Mode** (`Two-way`, `HSM → Panel`, or `Panel → HSM`) under **Update Service Settings**.
+5. Run a quick live arm/disarm test (and remember: on Honeywell Vista panels, wait 5 seconds and send **Disarm** a second time after an alarm to clear alarm memory back to `Ready`).
+
+### Phase 4 — Decommission Legacy AlarmDecoder
+
+1. Confirm every legacy device shows an empty **In Use By** section.
+2. Remove the **legacy** AlarmDecoder app (and any orphaned legacy devices, if present).
+3. Keep `AlarmDecoder Pro` logging off after testing (enabled logs also auto-disable after 30 minutes).
 
 ## Repository Layout
 
@@ -155,5 +206,7 @@ Outputs `bundles/AlarmDecoderPro.zip`.
 | `apps/AlarmDecoderProService.groovy` | **AlarmDecoder Pro** service manager app |
 | `devices/AlarmDecoderProNetworkAppliance.groovy` | Root **AlarmDecoder UI** appliance driver |
 | `devices/AlarmDecoderPro*.groovy` | Virtual sensor and action button child drivers |
-| `build_bundle.py` | Builds the Hubitat ZIP bundle |
+| `tools/build_bundle.py` | Builds the Hubitat ZIP bundle (Optional) |
 | `bundles/AlarmDecoderPro.zip` | Ready-to-import Hubitat bundle |
+| `HUBITAT_FORUM_ANNOUNCEMENT.md` | Release announcement draft for Hubitat Community |
+| `packageManifest.json` | Hubitat Package Manager (HPM) manifest |
