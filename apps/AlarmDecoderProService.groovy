@@ -334,6 +334,19 @@ def page_main() {
           page: "page_sync_zones"
         )
         paragraph "<div style='background:#EEF5FC;border-left:4px solid #2C73B8;padding:6px 10px;border-radius:3px;font-size:12px;'><b>Source of truth:</b> Define and maintain all zones in the AlarmDecoder webapp (<b>Settings → Zones</b>), then run <b>Sync Zones from AlarmDecoder Server</b> above to mirror them in Hubitat.</div>"
+        def enrolledSnCount = state.serialDeviceMap?.size() ?: 0
+        input(
+          name: "trackRfxWhileArmed",
+          type: "bool",
+          title: "Track enrolled RFX sensors while panel is armed (e.g., bypassed interior motions)",
+          defaultValue: false,
+          submitOnChange: true
+        )
+        if (settings?.trackRfxWhileArmed && enrolledSnCount == 0) {
+          paragraph "<div style='background:#FFF8E6;border-left:4px solid #F0AD4E;padding:6px 10px;border-radius:3px;font-size:12px;'><b>No confirmed RFX serial numbers enrolled yet.</b> Add sensor serial numbers to each wireless zone's <b>Description</b> in the AlarmDecoder webapp and run <b>Sync Zones</b> above before relying on this feature.</div>"
+        } else if (settings?.trackRfxWhileArmed) {
+          paragraph "<div style='background:#EEF5FC;border-left:4px solid #2C73B8;padding:6px 10px;border-radius:3px;font-size:12px;'>Active for <b>${enrolledSnCount}</b> confirmed RFX serial number(s) while armed. When disarmed, zones remain 100% panel-authoritative.</div>"
+        }
       }
       section(secTitle("Device Display & Room Assignment")) {
         def roomOptions = fetchHubRooms()
@@ -1180,6 +1193,21 @@ def handleAlarmStatusChanged(String alarmStatus) {
   sendLocationEvent(name: "hsmSetArm", value: msg)
 }
 
+def handlePanelDisarmed(List faultedZones = []) {
+  def tracked = state.rfxArmedUpdatedDnis
+  if (!tracked) return
+  def faultSet = (faultedZones ?: []).collect { normalizeZoneKey(it) } as Set
+  tracked.each { dni ->
+    def cd = getManagedChildDevice(dni)
+    if (!cd) return
+    def zKey = normalizeZoneKey(cd.getDataValue("zone"))
+    if (!(zKey in faultSet)) {
+      _sendEventTranslate(cd, "off", false)
+    }
+  }
+  state.rfxArmedUpdatedDnis = []
+}
+
 def handleCidEvent(String rawMessage) {
   if (!rawMessage) return
   if (settings?.infoOutput) log.info "handleCidEvent ${rawMessage}"
@@ -1266,6 +1294,17 @@ def handleRfxEvent(String eventMessage) {
                          (zoneLoop == "3" && loop2 == "1") ||
                          (zoneLoop == "4" && loop3 == "1")
         _sendEventTranslate(cd, active ? "on" : "off", false, entry.invert)
+      } else if (settings?.trackRfxWhileArmed == true && supv == "0" && getPrimaryDevice()?.getStateValue("armed") == true) {
+        // Opt-in: track confirmed/enrolled RFX sensors while panel is armed (e.g., bypassed interior followers)
+        _sendEventTranslate(cd, isLoopActive ? "on" : "off", false, entry.invert)
+        def tracked = (state.rfxArmedUpdatedDnis instanceof List) ? state.rfxArmedUpdatedDnis : []
+        if (isLoopActive && !(entry.dni in tracked)) {
+          tracked << entry.dni
+          state.rfxArmedUpdatedDnis = tracked
+        } else if (!isLoopActive && (entry.dni in tracked)) {
+          tracked.remove(entry.dni)
+          state.rfxArmedUpdatedDnis = tracked
+        }
       }
 
       def tamperLoop = entry.tamperLoop

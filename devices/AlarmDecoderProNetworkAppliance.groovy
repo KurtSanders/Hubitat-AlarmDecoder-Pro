@@ -613,6 +613,9 @@ def update_state(data) {
   if (armed != state.armed) {
     events << createEvent(name: "armed", value: (armed ? "armed" : "disarmed"))
     parent?.syncActionButtonState("disarm", (armed ? "on" : "off"))
+    if (!armed) {
+      parent?.handlePanelDisarmed(currentFaultList)
+    }
   }
   if (data.panel_exit != state.panel_exit) {
     def exitVal = data.panel_exit ? "on" : "off"
