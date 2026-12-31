@@ -283,6 +283,22 @@ def page_main() {
   def faultCount = primary?.currentValue("faultedZoneCount") ?: 0
   def zoneCount = state.zoneDeviceMap?.size() ?: 0
   def stateColor = (panelState in ["alarming", "fire"]) ? "#D9534F" : (panelState?.startsWith("armed") ? "#F0AD4E" : "#5CB85C")
+  def hsmModeMap = ["bidirectional": "Two-way", "hsmToPanel": "HSM → Panel", "panelToHsm": "Panel → HSM", "off": "Off"]
+  def hsmModeLabel = hsmModeMap[getHsmSyncMode()] ?: "Off"
+  String faultedBannerLine = ""
+  if (faultCount > 0) {
+    def faultList = primary?.getStateValue("faulted_zones") ?: []
+    def faultNames = faultList.collect { z ->
+      def zKey = normalizeZoneKey(z)
+      def padded = zKey.padLeft(2, "0")
+      def entries = state.zoneDeviceMap?.get(zKey)
+      def labels = entries?.collect { getManagedChildDevice(it.dni)?.displayName }?.findAll { it }
+      labels ? labels.join(", ") : "Zone ${padded}"
+    }.findAll { it }.unique()
+    if (faultNames) {
+      faultedBannerLine = "<div style='font-size:11px;margin-top:3px;opacity:0.95;'>Open / Faulted: <b>${faultNames.join('; ')}</b></div>"
+    }
+  }
 
   dynamicPage(name: "page_main", install: (children ? true : false), uninstall: true, title: getText("page_main_title")) {
     if (!children) {
@@ -301,7 +317,9 @@ def page_main() {
         paragraph bannerHtml(
           "Connected: <b>${state.urn ?: getDeviceKey()}</b> &nbsp;|&nbsp; " +
           "Panel: <span style='background:${stateColor};color:#fff;padding:1px 6px;border-radius:4px;font-weight:bold;'>${panelState}</span> &nbsp;|&nbsp; " +
-          "Zones: <b>${zoneCount}</b> (Faulted: <b>${faultCount}</b>)"
+          "HSM: <b>${hsmModeLabel}</b> &nbsp;|&nbsp; " +
+          "Zones: <b>${zoneCount}</b> (Faulted: <b>${faultCount}</b>)" +
+          faultedBannerLine
         )
       }
       section(secTitle("Management")) {
@@ -382,6 +400,10 @@ def page_main() {
         input name: "notifyLowBattery", type: "bool", title: "Notify on RFX low battery (once per 24h per sensor)", defaultValue: true
         input name: "alarmNotificationDevice", type: "capability.notification", title: "Send Intrusion & Fire Alarm Notifications (e.g. Pushover / Twilio — optional; defaults to above if blank)", multiple: true, required: false
         input name: "notifyOnAlarm", type: "bool", title: "Notify when panel enters or clears Alarm / Fire state", defaultValue: true
+        input name: "TestAlarmNotification", type: "button", title: "Send Test Alarm Notification"
+        if (state.lastTestAlarmStatus) {
+          paragraph "<span style='font-size:12px;color:#555;'>${state.lastTestAlarmStatus}</span>"
+        }
       }
       section(secTitle("Log Options")) {
         paragraph "<span style='font-size:12px;color:#555;'>Enabled logging options automatically turn off after <b>30 minutes</b>.</span>"
@@ -400,6 +422,19 @@ boolean checkPetSafetySwitch() {
 def appButtonHandler(String buttonName) {
   if (buttonName == "RefetchSyncZones") {
     state.syncZonesNeedsFetch = true
+  } else if (buttonName == "TestAlarmNotification") {
+    def targets = settings?.alarmNotificationDevice ?: settings?.notificationDevice
+    String ts = new Date().format("HH:mm:ss", location?.timeZone ?: TimeZone.getDefault())
+    if (!targets) {
+      log.warn "AlarmDecoder: Test alarm notification skipped — no notification device configured."
+      state.lastTestAlarmStatus = "Last test (${ts}): No notification device selected."
+      return
+    }
+    String msg = "AlarmDecoder TEST: Alarm notification test from AlarmDecoder Pro (v${VERSION})."
+    log.info msg
+    targets.each { dev -> dev.deviceNotification(msg) }
+    def names = targets.collect { it.displayName }.join(", ")
+    state.lastTestAlarmStatus = "Last test sent at ${ts} to: <b>${names}</b>"
   }
 }
 

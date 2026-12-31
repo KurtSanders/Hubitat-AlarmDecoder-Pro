@@ -124,6 +124,7 @@ metadata {
     command "aux2"
     command "chime"
     command "bypass", [[name: "zone*", type: "NUMBER", description: "Zone number to bypass"]]
+    command "bypassFaultedZones"
   }
 }
 
@@ -508,6 +509,22 @@ def bypass(zone) {
     log.warn "--- bypass: unknown panel_type."
   }
   return send_keys(keys)
+}
+
+def bypassFaultedZones() {
+  if ((settings?.traceOutput || parent?.traceOutput)) logTrace "--- bypassFaultedZones"
+  def zones = (state.faulted_zones instanceof Collection) ? state.faulted_zones.findAll { it?.toString()?.trim()?.isInteger() && it.toString().trim().toInteger() > 0 }.unique() : []
+  if (!zones) {
+    if ((settings?.infoOutput || parent?.infoOutput)) logInfo "AlarmDecoder: No faulted zones to bypass."
+    return null
+  }
+  if ((settings?.infoOutput || parent?.infoOutput)) logInfo "AlarmDecoder: Bypassing faulted zone(s): ${zones.join(', ')}"
+  def lastResp = null
+  zones.eachWithIndex { z, idx ->
+    if (idx > 0) pauseExecution(350)
+    lastResp = bypass(z)
+  }
+  return lastResp
 }
 
 def chime() {
