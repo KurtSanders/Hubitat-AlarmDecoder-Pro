@@ -15,6 +15,11 @@
  *  License for the specific language governing permissions and limitations
  *  under the License.
  *
+ *  v1.0.1 - 2026-12-31 - Kurt Sanders
+ *    - Replaced legacy HSM booleans with single hsmSyncMode dropdown
+ *      (Disabled, Two-way, HSM -> AlarmDecoder, AlarmDecoder -> HSM),
+ *      preserving backwards compatibility with existing boolean settings.
+ *
  *  v1.0.0 - 2026-12-30 - Kurt Sanders
  *    - Initial release of AlarmDecoder Pro (namespace: kurtsanders).
  *    - AlarmDecoder webapp (/api/v1/zones) sync with automatic RFX serial
@@ -27,12 +32,19 @@
 import groovy.transform.Field
 
 @Field static final String APPNAMESPACE = "kurtsanders"
-@Field static final String VERSION = "1.0.0"
+@Field static final String VERSION = "1.0.1"
 @Field static final String SSDPTERM = "urn:schemas-upnp-org:device:AlarmDecoder:1"
 @Field static final boolean NOCREATEDEV = false
 @Field static final long LOW_BAT_NOTIFY_COOLDOWN_MS = 86400000L // 24 hours
 @Field static final long RFX_CORRELATION_WINDOW_MS = 4000L // 4 seconds for SN <-> zone auto-learning
 @Field static final int RFX_LEARN_MIN_HITS = 2 // Require 2+ consistent correlations before notifying
+
+@Field static final Map HSM_SYNC_OPTIONS = [
+  "off"          : "Disabled",
+  "bidirectional": "Two-way (HSM ↔ AlarmDecoder)",
+  "hsmToPanel"   : "HSM → AlarmDecoder only",
+  "panelToHsm"   : "AlarmDecoder → HSM only"
+]
 
 @Field static final String lname = "AlarmDecoder"
 @Field static final String sname = "Security"
@@ -145,8 +157,7 @@ def getText(String name, Object... args) {
     "page_discover_section_selected_device": "Selected device info: %s",
     "section_zone_provisioning": "Zone Provisioning",
 
-    "monIntegrationHSM": "Integrate with Hubitat Safety Monitor?",
-    "monChangeStatusHSM": "Automatically change Hubitat Safety Monitor status when armed or disarmed?",
+    "hsmSyncModeTitle": "Hubitat Safety Monitor (HSM) Sync Mode",
     "defaultSensorToClosed": "Default zone sensors to closed?",
 
     "page_cid_management_title": "Contact ID Device Management",
@@ -806,8 +817,7 @@ def page_discover() {
         input(name: "setup_panel_type", type: "enum", required: true, options: ["ADEMCO", "DSC"], defaultValue: "ADEMCO", title: "Panel Type")
       }
       section(secTitle(getText("section_mon_integration"))) {
-        input(name: "monIntegration", type: "bool", defaultValue: false, title: getText("monIntegrationHSM"))
-        input(name: "monChangeStatus", type: "bool", defaultValue: false, title: getText("monChangeStatusHSM"))
+        input(name: "hsmSyncMode", type: "enum", options: HSM_SYNC_OPTIONS, defaultValue: getHsmSyncMode(), required: false, title: getText("hsmSyncModeTitle"))
       }
       section(secTitle(getText("section_zone_sensor_settings"))) {
         input(name: "defaultSensorToClosed", type: "bool", defaultValue: true, title: getText("defaultSensorToClosed"))
@@ -978,8 +988,7 @@ def page_relink_update(params) {
       }
 
       section(secTitle(getText("section_monitor_integration"))) {
-        input(name: "monIntegration", type: "bool", defaultValue: false, submitOnChange: true, title: getText("monIntegrationHSM"))
-        input(name: "monChangeStatus", type: "bool", defaultValue: false, submitOnChange: true, title: getText("monChangeStatusHSM"))
+        input(name: "hsmSyncMode", type: "enum", options: HSM_SYNC_OPTIONS, defaultValue: getHsmSyncMode(), required: false, submitOnChange: true, title: getText("hsmSyncModeTitle"))
       }
       section(secTitle(getText("section_zone_sensor_settings"))) {
         input(name: "defaultSensorToClosed", type: "bool", defaultValue: true, submitOnChange: true, title: getText("defaultSensorToClosed"))
@@ -1135,8 +1144,18 @@ def handleZonesChanged(List newFaults, List clearedFaults) {
   }
 }
 
+private String getHsmSyncMode() {
+  if (settings?.hsmSyncMode) return settings.hsmSyncMode.toString()
+  // Backwards compatibility for installs using legacy boolean settings
+  if (settings?.monIntegration == true) {
+    return (settings?.monChangeStatus == true) ? "bidirectional" : "hsmToPanel"
+  }
+  return "off"
+}
+
 def handleAlarmStatusChanged(String alarmStatus) {
-  if (settings.monIntegration == false || settings.monChangeStatus == false) return
+  def syncMode = getHsmSyncMode()
+  if (!(syncMode in ["bidirectional", "panelToHsm"])) return
 
   if (settings?.debugOutput) {
     logDebug "handleAlarmStatusChanged: ${state.lastAlarmDecoderStatus} -> ${alarmStatus}"
@@ -2024,7 +2043,8 @@ private void updateZoneByNumber(zoneVal, stateStr, callerName) {
 }
 
 def monitorAlarmHandler(evt) {
-  if (settings.monIntegration == false) return
+  def syncMode = getHsmSyncMode()
+  if (!(syncMode in ["bidirectional", "hsmToPanel"])) return
   if (state.lastMONStatus == evt.value) return
 
   if (settings?.debugOutput) {

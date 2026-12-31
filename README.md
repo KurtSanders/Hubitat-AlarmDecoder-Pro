@@ -1,6 +1,6 @@
 # Hubitat-AlarmDecoder-Pro
 
-**`v1.0.0`** · **Hubitat Elevation** · **Honeywell Vista (ADEMCO) & DSC** · **`~0.06%` C5 Hub Load** · **Apache 2.0**
+**`v1.0.1`** · **Hubitat Elevation** · **Honeywell Vista (ADEMCO) & DSC** · **`~0.06%` C5 Hub Load** · **Apache 2.0**
 
 Modernized, low-overhead Hubitat Elevation app and driver suite for monitoring and controlling **Honeywell Vista (ADEMCO)** and **DSC** alarm panels via the local [AlarmDecoder](https://www.alarmdecoder.com/) webapp and REST/UPnP API (`namespace: kurtsanders`).
 
@@ -43,6 +43,7 @@ flowchart LR
 - **Dashboard-ready `displayStatus` HTML badge:** Color-coded pill badge emitted only on `panel_state` transitions.
 - **Accurate `NIGHT-STAY` detection:** Distinguishes `armed_night` from `armed_stay` using the panel display/flag (`NIGHT`) rather than `perimeter_only`.
 - **Opt-in Panel Action Button Switches:** Select only the switch children you actually need for Dashboards, HomeKit, or Rules (`Security Away`, `Security Stay`, `Security Night`, `Security Instant Arm`, `Security Disarm`, `Security Exit`, `Security Chime`, `Security Alarm Bell`, `Security Fire Alarm`, `Security Panic Alarm`, `Security AUX Alarm`). `Security Disarm` matches legacy polarity (`on` when armed).
+- **Flexible HSM sync & duplicate-command guard:** Single **HSM Sync Mode** dropdown (`Disabled`, `Two-way (HSM ↔ AlarmDecoder)`, `HSM → AlarmDecoder only`, `AlarmDecoder → HSM only`) plus state-aware arm/disarm checks and a 5-second same-command dedupe so rules firing both HSM and `AlarmDecoder UI` never send redundant commands to the panel.
 - **Security & reliability:** Redacts `apikey`, `user_code`, and `keys` to `****` in trace logs, uses `asynchttpGet` for `refresh()`, normalizes empty `panel_bypassed` maps, and auto-disables info/debug/trace logging after 30 minutes.
 - **Collision-free hybrid DNIs:** Root `AlarmDecoder UI` keeps raw hex IP (`${state.ip}`) to avoid Hubitat `sys:1` warnings; child devices use `AD-${app.id}-${state.ip}:<suffix>` (`isComponent: false` device-owned tree view).
 

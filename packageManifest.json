@@ -1,12 +1,12 @@
 {
   "packageName": "AlarmDecoder Pro",
   "author": "Kurt Sanders",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minimumHEVersion": "2.3.0",
-  "dateReleased": "2026-12-30",
+  "dateReleased": "2026-12-31",
   "documentationLink": "https://github.com/KurtSanders/Hubitat-AlarmDecoder-Pro/blob/main/README.md",
   "licenseFile": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/LICENSE",
-  "releaseNotes": "v1.0.0: Initial release of AlarmDecoder Pro (namespace: kurtsanders). Modernized, low-overhead Hubitat integration for Honeywell Vista (ADEMCO) and DSC panels with AlarmDecoder webapp (/api/v1/zones) sync, RFX serial extraction and auto-learning, 24h-throttled low-battery alerts, opt-in panel action button switches, color-coded displayStatus HTML badge, 2-step setup wizard with auto-discovery, automatic Default Current State and optional Room assignment, and dynamic Dashboard CSS support.",
+  "releaseNotes": "v1.0.1: Replaced legacy HSM boolean toggles with a single hsmSyncMode dropdown (Disabled, Two-way HSM <-> AlarmDecoder, HSM -> AlarmDecoder only, AlarmDecoder -> HSM only) with backwards compatibility. Added state-aware duplicate command suppression and a 5-second same-command dedupe on disarm and arm commands to prevent redundant panel transmissions.",
   "apps": [
     {
       "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
@@ -15,7 +15,7 @@
       "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/apps/AlarmDecoderProService.groovy",
       "required": true,
       "primary": true,
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   ],
   "drivers": [
@@ -25,7 +25,7 @@
       "namespace": "kurtsanders",
       "location": "https://raw.githubusercontent.com/KurtSanders/Hubitat-AlarmDecoder-Pro/main/devices/AlarmDecoderProNetworkAppliance.groovy",
       "required": true,
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     {
       "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",

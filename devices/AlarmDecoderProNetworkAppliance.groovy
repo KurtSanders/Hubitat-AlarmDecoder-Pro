@@ -15,6 +15,10 @@
  *  License for the specific language governing permissions and limitations
  *  under the License.
  *
+ *  v1.0.1 - 2026-12-31 - Kurt Sanders
+ *    - Added state-aware duplicate command suppression and 5-second
+ *      same-command dedupe on disarm/arm_away/arm_stay/arm_night/arm_instant.
+ *
  *  v1.0.0 - 2026-12-30 - Kurt Sanders
  *    - Initial release of AlarmDecoder Pro network appliance driver.
  *    - Unified panel status/control, faultedZones/faultedZoneCount/bypass(zone),
@@ -27,7 +31,8 @@ import groovy.json.JsonSlurper
 import groovy.transform.Field
 
 @Field static final String APPNAMESPACE = "kurtsanders"
-@Field static final String VERSION = "1.0.0"
+@Field static final String VERSION = "1.0.1"
+@Field static final long COMMAND_DEDUPE_MS = 5000L // Suppress identical duplicate arm/disarm commands within 5s
 
 preferences {
   section() {
@@ -277,8 +282,31 @@ def refreshCallback(resp, data) {
 
 /*** Commands ***/
 
+private boolean shouldSkipDuplicateCommand(String cmdName) {
+  long nowMs = now()
+  if (state.lastCmd == cmdName && state.lastCmdTs != null) {
+    long ageMs = nowMs - (state.lastCmdTs as Long)
+    if (ageMs >= 0 && ageMs < COMMAND_DEDUPE_MS) {
+      if ((settings?.debugOutput || parent?.debugOutput)) {
+        logDebug "--- ${cmdName}: duplicate command sent ${ageMs}ms ago, skipping."
+      }
+      return true
+    }
+  }
+  state.lastCmd = cmdName
+  state.lastCmdTs = nowMs
+  return false
+}
+
 def disarm() {
   if ((settings?.traceOutput || parent?.traceOutput)) logTrace "--- disarm"
+  if (state.armed == false && !state.panel_alarming && !state.panel_fire_detected) {
+    if ((settings?.debugOutput || parent?.debugOutput)) {
+      logDebug "--- disarm: panel already disarmed, skipping duplicate command."
+    }
+    return null
+  }
+  if (shouldSkipDuplicateCommand("disarm")) return null
   def user_code = _get_user_code()
   def keys = ""
   if (settings.panel_type == "ADEMCO") {
@@ -311,6 +339,13 @@ def arm_away() {
     log.info "AlarmDecoder: Pet Safety Switch is ON. Changing 'armAway' to 'armStay' for pet safety."
     return arm_stay()
   }
+  if (state.armed == true && state.alarm_status == "away") {
+    if ((settings?.debugOutput || parent?.debugOutput)) {
+      logDebug "--- arm_away: panel already armed away, skipping duplicate command."
+    }
+    return null
+  }
+  if (shouldSkipDuplicateCommand("arm_away")) return null
   def user_code = _get_user_code()
   def keys = ""
   if (settings.panel_type == "ADEMCO") {
@@ -325,6 +360,13 @@ def arm_away() {
 
 def arm_stay() {
   if ((settings?.traceOutput || parent?.traceOutput)) logTrace "--- arm_stay"
+  if (state.armed == true && state.alarm_status == "stay") {
+    if ((settings?.debugOutput || parent?.debugOutput)) {
+      logDebug "--- arm_stay: panel already armed stay, skipping duplicate command."
+    }
+    return null
+  }
+  if (shouldSkipDuplicateCommand("arm_stay")) return null
   def user_code = _get_user_code()
   def keys = ""
   if (settings.panel_type == "ADEMCO") {
@@ -339,6 +381,13 @@ def arm_stay() {
 
 def arm_night() {
   if ((settings?.traceOutput || parent?.traceOutput)) logTrace "--- arm_night"
+  if (state.armed == true && state.alarm_status == "night") {
+    if ((settings?.debugOutput || parent?.debugOutput)) {
+      logDebug "--- arm_night: panel already armed night, skipping duplicate command."
+    }
+    return null
+  }
+  if (shouldSkipDuplicateCommand("arm_night")) return null
   def user_code = _get_user_code()
   def keys = ""
   if (settings.panel_type == "ADEMCO") {
@@ -353,6 +402,7 @@ def arm_night() {
 
 def arm_instant() {
   if ((settings?.traceOutput || parent?.traceOutput)) logTrace "--- arm_instant"
+  if (shouldSkipDuplicateCommand("arm_instant")) return null
   def user_code = _get_user_code()
   def keys = ""
   if (settings.panel_type == "ADEMCO") {
