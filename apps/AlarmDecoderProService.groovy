@@ -210,7 +210,7 @@ def getText(String name, Object... args) {
 
     "info_confirm_relink_update": "To update the ${lname} service to link to the selected device at (%s).",
     "page_relink_update_title": "Update Service Settings",
-    "page_relink_update_desc": "This page updates settings or re-link the ${lname} Appliance if the IP or MAC address change.\nTap to select.",
+    "page_relink_update_desc": "Configure HSM Synchronization, default sensor state, or re-link the ${lname} Appliance if the IP or MAC address changes.\nTap to select.",
     "page_relink_section_active_device": "Linked device info: %s",
     "page_relink_section_selected_device": "Selected device info: %s",
     "info_relink_update_done": "Attempted to re-link the selected devices. If it fails review the log.",
