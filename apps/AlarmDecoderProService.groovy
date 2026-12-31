@@ -365,6 +365,8 @@ def page_main() {
       section(secTitle("Notifications")) {
         input name: "notificationDevice", type: "capability.notification", title: "Send Error & Low Battery Notifications (e.g. Pushover)", multiple: true
         input name: "notifyLowBattery", type: "bool", title: "Notify on RFX low battery (once per 24h per sensor)", defaultValue: true
+        input name: "alarmNotificationDevice", type: "capability.notification", title: "Send Intrusion & Fire Alarm Notifications (e.g. Pushover / Twilio — optional; defaults to above if blank)", multiple: true, required: false
+        input name: "notifyOnAlarm", type: "bool", title: "Notify when panel enters or clears Alarm / Fire state", defaultValue: true
       }
       section(secTitle("Log Options")) {
         paragraph "<span style='font-size:12px;color:#555;'>Enabled logging options automatically turn off after <b>30 minutes</b>.</span>"
@@ -897,6 +899,8 @@ def page_setup_zones() {
     section(secTitle("Notifications (Optional)")) {
       input name: "notificationDevice", type: "capability.notification", title: "Send Error & Low Battery Notifications (e.g. Pushover)", multiple: true
       input name: "notifyLowBattery", type: "bool", title: "Notify on RFX low battery (once per 24h per sensor)", defaultValue: true
+      input name: "alarmNotificationDevice", type: "capability.notification", title: "Send Intrusion & Fire Alarm Notifications (e.g. Pushover / Twilio — optional; defaults to above if blank)", multiple: true, required: false
+      input name: "notifyOnAlarm", type: "bool", title: "Notify when panel enters or clears Alarm / Fire state", defaultValue: true
     }
     section(secTitle(getText("section_zone_provisioning"))) {
       href(
@@ -1924,6 +1928,43 @@ def sendNotification(notificationText) {
   if (settings?.debugOutput) logDebug "${notificationText}"
   notificationDevice?.each {
     it.deviceNotification("${notificationText}")
+  }
+}
+
+def handlePanelAlarmStateChanged(String alarmType, boolean active, List faultedZones = []) {
+  if (settings?.notifyOnAlarm == false) return
+  def targets = settings?.alarmNotificationDevice ?: settings?.notificationDevice
+  if (!targets) return
+
+  String zoneDesc = ""
+  if (active && faultedZones) {
+    if (state.zoneDeviceMap == null) rebuildDeviceCaches()
+    def names = faultedZones.collect { z ->
+      def zKey = normalizeZoneKey(z)
+      def padded = zKey.padLeft(2, "0")
+      def entries = state.zoneDeviceMap?.get(zKey)
+      def labels = entries?.collect { getManagedChildDevice(it.dni)?.displayName }?.findAll { it }
+      labels ? labels.join(", ") : "Zone ${padded}"
+    }.findAll { it }.unique()
+    if (names) {
+      zoneDesc = " Faulted zones: ${names.join('; ')}."
+    }
+  }
+
+  String msg
+  if (alarmType == "fire") {
+    msg = active ? "AlarmDecoder FIRE ALARM: Panel is in FIRE ALARM state!${zoneDesc}" : "AlarmDecoder: FIRE ALARM cleared."
+  } else {
+    msg = active ? "AlarmDecoder INTRUSION ALARM: Panel is ALARMING!${zoneDesc}" : "AlarmDecoder: Intrusion alarm cleared."
+  }
+
+  if (active) {
+    log.warn msg
+  } else if (settings?.infoOutput) {
+    log.info msg
+  }
+  targets.each { dev ->
+    dev.deviceNotification(msg)
   }
 }
 

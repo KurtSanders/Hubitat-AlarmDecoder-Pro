@@ -602,9 +602,12 @@ def update_state(data) {
     panel_state = "fire"
   }
 
+  def currentFaultList = (data.panel_zones_faulted != null) ? data.panel_zones_faulted : (state.faulted_zones ?: [])
+
   if (data.panel_fire_detected != state.panel_fire_detected) {
     events << createEvent(name: "fireDetected", value: (data.panel_fire_detected ? "detected" : "clear"))
     parent?.syncActionButtonState("alarmFire", (data.panel_fire_detected ? "on" : "off"))
+    parent?.handlePanelAlarmStateChanged("fire", (data.panel_fire_detected ? true : false), currentFaultList)
   }
 
   if (armed != state.armed) {
@@ -634,6 +637,7 @@ def update_state(data) {
     def alarmVal = data.panel_alarming ? "on" : "off"
     events << createEvent(name: "alarming", value: alarmVal)
     parent?.syncActionButtonState("alarmBell", alarmVal)
+    parent?.handlePanelAlarmStateChanged("alarm", (data.panel_alarming ? true : false), currentFaultList)
   }
   if (data.panel_powered != state.panel_powered) {
     events << createEvent(name: "powered", value: (data.panel_powered ? "true" : "false"))
