@@ -38,6 +38,8 @@ import groovy.transform.Field
 @Field static final long LOW_BAT_NOTIFY_COOLDOWN_MS = 86400000L // 24 hours
 @Field static final long RFX_CORRELATION_WINDOW_MS = 4000L // 4 seconds for SN <-> zone auto-learning
 @Field static final int RFX_LEARN_MIN_HITS = 2 // Require 2+ consistent correlations before notifying
+@Field static final long ALARM_NOTIFY_DEDUPE_MS = 15000L // 15s dedupe for concurrent UPnP alarm frames
+@Field static final long STATUS_DEDUPE_MS = 15000L // 15s dedupe for concurrent UPnP arm/disarm status frames
 
 @Field static final Map HSM_SYNC_OPTIONS = [
   "off"          : "Disabled",
@@ -1174,6 +1176,16 @@ def handleAlarmStatusChanged(String alarmStatus) {
   def syncMode = getHsmSyncMode()
   if (!(syncMode in ["bidirectional", "panelToHsm"])) return
 
+  long nowMs = now()
+  def lastStatus = atomicState.lastStatusNotify ?: [:]
+  if (lastStatus.status == alarmStatus && lastStatus.ts && (nowMs - (lastStatus.ts as Long)) < STATUS_DEDUPE_MS) {
+    if (settings?.debugOutput) {
+      logDebug "handleAlarmStatusChanged: Suppressing duplicate '${alarmStatus}' (${nowMs - (lastStatus.ts as Long)} ms since last)."
+    }
+    return
+  }
+  atomicState.lastStatusNotify = [status: alarmStatus, ts: nowMs]
+
   if (settings?.debugOutput) {
     logDebug "handleAlarmStatusChanged: ${state.lastAlarmDecoderStatus} -> ${alarmStatus}"
   }
@@ -1974,6 +1986,59 @@ def handlePanelAlarmStateChanged(String alarmType, boolean active, List faultedZ
   if (settings?.notifyOnAlarm == false) return
   def targets = settings?.alarmNotificationDevice ?: settings?.notificationDevice
   if (!targets) return
+
+  long nowMs = now()
+  String dedupeKey = "${alarmType}:${active}"
+  def lastMap = atomicState.lastAlarmNotify ?: [:]
+  Long lastTs = lastMap[dedupeKey] as Long
+  if (lastTs && (nowMs - lastTs) < ALARM_NOTIFY_DEDUPE_MS) {
+    if (settings?.debugOutput) {
+      logDebug "handlePanelAlarmStateChanged: Suppressing duplicate '${dedupeKey}' alert (${nowMs - lastTs} ms since last)."
+    }
+    return
+  }
+
+  // If an active alarm arrives before the panel populates faulted zones, wait 2s
+  // so a follow-up XML frame (or live faulted_zones read) can include the zone name.
+  if (active && !faultedZones) {
+    if (settings?.debugOutput) {
+      logDebug "handlePanelAlarmStateChanged: Delaying '${alarmType}' alert 2s to capture faulted zone name(s)."
+    }
+    runIn(2, "flushPendingAlarmNotify", [data: [alarmType: alarmType], overwrite: true])
+    return
+  }
+
+  sendPanelAlarmNotification(alarmType, active, faultedZones)
+}
+
+def flushPendingAlarmNotify(Map data) {
+  String alarmType = data?.alarmType ?: "alarm"
+  if (settings?.notifyOnAlarm == false) return
+  def targets = settings?.alarmNotificationDevice ?: settings?.notificationDevice
+  if (!targets) return
+
+  long nowMs = now()
+  String dedupeKey = "${alarmType}:true"
+  def lastMap = atomicState.lastAlarmNotify ?: [:]
+  Long lastTs = lastMap[dedupeKey] as Long
+  if (lastTs && (nowMs - lastTs) < ALARM_NOTIFY_DEDUPE_MS) return
+
+  def faultedZones = getPrimaryDevice()?.getStateValue("faulted_zones") ?: []
+  sendPanelAlarmNotification(alarmType, true, faultedZones)
+}
+
+private void sendPanelAlarmNotification(String alarmType, boolean active, List faultedZones = []) {
+  def targets = settings?.alarmNotificationDevice ?: settings?.notificationDevice
+  if (!targets) return
+
+  long nowMs = now()
+  String dedupeKey = "${alarmType}:${active}"
+  def lastMap = atomicState.lastAlarmNotify ?: [:]
+  Long lastTs = lastMap[dedupeKey] as Long
+  if (lastTs && (nowMs - lastTs) < ALARM_NOTIFY_DEDUPE_MS) return
+
+  lastMap[dedupeKey] = nowMs
+  atomicState.lastAlarmNotify = lastMap
 
   String zoneDesc = ""
   if (active && faultedZones) {
